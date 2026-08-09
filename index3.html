@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ayudantía de Jefatura - BBVV Brandsen</title>
+    <!-- SheetJS (xlsx) para leer y escribir Excel localmente -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --rojo-bomberos: #cc0000;
+            --rojo-oscuro: #990000;
+            --gris-oscuro: #2b2b2b;
+            --gris-medio: #4a4a4a;
+            --gris-claro: #f4f4f5;
+            --blanco: #ffffff;
+            --borde: #e4e4e7;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+
+        body { background-color: var(--gris-claro); color: var(--gris-oscuro); }
+
+        header {
+            background-color: var(--gris-oscuro);
+            color: var(--blanco);
+            padding: 20px;
+            border-bottom: 5px solid var(--rojo-bomberos);
+            text-align: center;
+        }
+
+        header h1 { font-size: 1.5rem; text-transform: uppercase; letter-spacing: 1px; }
+        header p { font-size: 0.9rem; color: #a1a1aa; margin-top: 5px; }
+
+        .container { max-width: 1200px; margin: 20px auto; padding: 0 20px; }
+
+        .card {
+            background: var(--blanco);
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            border: 1px solid var(--borde);
+        }
+
+        h2 { color: var(--rojo-bomberos); font-size: 1.25rem; margin-bottom: 15px; border-bottom: 2px solid var(--gris-claro); padding-bottom: 5px; }
+
+        /* Panel de Roster */
+        .roster-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 15px;
+        }
+
+        .group-box { background: var(--gris-claro); border-radius: 6px; padding: 10px; border: 1px solid var(--borde); }
+        .group-title { font-weight: bold; font-size: 0.9rem; margin-bottom: 10px; color: var(--gris-oscuro); text-transform: uppercase; }
+        
+        .member-item {
+            display: flex;
+            flex-direction: column;
+            background: var(--blanco);
+            padding: 8px;
+            margin-bottom: 5px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            border-left: 3px solid var(--rojo-bomberos);
+        }
+
+        .member-item select { margin-top: 5px; padding: 4px; font-size: 0.75rem; border: 1px solid var(--borde); border-radius: 3px; }
+
+        /* Carga de archivo */
+        .upload-section { display: flex; align-items: center; gap: 15px; flex-wrap: wrap; }
+        input[type="file"] { padding: 10px; border: 1px dashed var(--gris-medio); border-radius: 4px; background: #fafafa; cursor: pointer; flex-grow: 1; }
+        
+        button {
+            background-color: var(--rojo-bomberos);
+            color: var(--blanco);
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.3s ease;
+        }
+
+        button:hover { background-color: var(--rojo-oscuro); }
+        button:disabled { background-color: #fca5a5; cursor: not-allowed; }
+
+        /* Dashboard de Resultados */
+        .dashboard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+        .result-group { background: var(--blanco); border: 1px solid var(--borde); border-radius: 8px; overflow: hidden; }
+        .result-header { background: var(--gris-oscuro); color: var(--blanco); padding: 12px; font-weight: bold; display: flex; justify-content: space-between; }
+        .result-list { list-style: none; padding: 0; margin: 0; }
+        .result-list li { padding: 10px 12px; border-bottom: 1px solid var(--borde); font-size: 0.9rem; display: flex; justify-content: space-between; }
+        .result-list li:last-child { border-bottom: none; }
+        .total-row { font-weight: bold; background-color: #fee2e2; color: var(--rojo-bomberos); }
+
+        .hidden { display: none !important; }
+        .export-btn { background-color: #10b981; margin-top: 15px; }
+        .export-btn:hover { background-color: #059669; }
+
+        #status-msg { margin-top: 10px; font-weight: bold; color: var(--rojo-bomberos); font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>Ayudantía de Jefatura de Cuerpo</h1>
+    <p>Asociación de Bomberos Voluntarios de Brandsen</p>
+</header>
+
+<div class="container">
+    
+    <!-- Sección 1: Gestión de Roster -->
+    <div class="card">
+        <h2>Gestión de Escuadras y Grupos</h2>
+        <p style="font-size: 0.85rem; margin-bottom: 15px; color: var(--gris-medio);">
+            Ajusta los grupos antes de procesar el archivo. Si hubo rotación o reemplazos de guardia, cambia al personal de grupo mediante el menú desplegable.
+        </p>
+        <div class="roster-grid" id="roster-container">
+            <!-- Se llena dinámicamente con JS -->
+        </div>
+    </div>
+
+    <!-- Sección 2: Carga de Excel -->
+    <div class="card">
+        <h2>Procesamiento de Horas (Tareas de semana)</h2>
+        <div class="upload-section">
+            <input type="file" id="excel-file" accept=".xlsx, .xls">
+            <button id="process-btn">Procesar Archivo</button>
+        </div>
+        <div id="status-msg"></div>
+    </div>
+
+    <!-- Sección 3: Dashboard de Resultados -->
+    <div class="card hidden" id="dashboard-section">
+        <h2>Resumen Operativo</h2>
+        <button id="export-btn" class="export-btn">⬇️ Descargar Reporte Excel</button>
+        <div class="dashboard-grid" id="dashboard-container" style="margin-top: 20px;">
+            <!-- Se llena dinámicamente -->
+        </div>
+    </div>
+
+</div>
+
+<script>
+    // 1. DEFINICIÓN DE GRUPOS POR DEFECTO
+    const defaultRoster = {
+        "Grupo 1 Brandsen": [
+            "RAMIREZ TAMARA SAMANTA", "BURGOS RAUL JESUS", "ARIAS FELICE NICOLAS GABRIEL", 
+            "RAMIREZ LEANDRO EZEQUIEL", "GARCIA MARIANGELES", "ESEIZA CARLOS LUCAS", 
+            "GUZMAN LEONARDO GUILLERMO", "ELIZALDE JAIRO", "GARCIA MAXIMILIANO", 
+            "PAZOS MARCELO FABIAN", "ANTONINI JUAN MANUEL", "CASTAÑEDA ANTONENA CAMILA STEFANIA", 
+            "MIRANTES NICOLAS ANDRES", "RODRIGUEZ JAZMIN", "LESCANO NAZARENO", "RODRIGUEZ SANTIAGO"
+        ],
+        "Grupo 2 Brandsen": [
+            "TORRES FERNANDO ALBERTO", "SANCHEZ JUAN MANUEL", "FORMULARI MARCELO EDUARDO", 
+            "RINCON MARIO ALBERTO", "BORRAZ DANIEL JESUS", "MARTINEZ CARLOS RAMIRO", 
+            "LIFORENA NILDA MARIA", "FAVRET DIEGO ALBERTO", "ALDAZ ROBERTO CARLOS", 
+            "TAUS JUAN ANTONIO", "ESEIZA FEDERICO DAMIAN", "PANESSI JAVIER", 
+            "SANTORO BRUNO THOMAS", "VARGAS MELINA YANET", "FELIPE JUAN IGNACIO", "LEGUIZAMON ANABELA"
+        ],
+        "Grupo 3 Brandsen": [
+            "PANESSI NORBERTO JAVIER", "ESCALONA RIVAS VERONICA CECILIA", "MUÑOZ LISANDRO ANGEL", 
+            "DE FRANCO MARISOL", "ORTUÑO IVANA NOEMI", "PETROSINO FERNANDEZ IGNACIO ROBERTO", 
+            "CASTAÑEDA MARCOS DAVID", "RAMALLO LUCIANO NICOLAS", "YANIVELLI CARLOS ROBERTO", 
+            "ILLARRA NICOLAS FERNANDO", "ARANCIBIA LUDMILA", "ESEIZA MARIA SOLEDAD", 
+            "AHUMADA JAZMIN CELESTE", "MELL FIORELLA", "LIFORENA NAHUEL AGUSTIN", "TENREYRO TAUS ORLANDO FRANCISCO"
+        ],
+        "Grupo 1 Jeppener": [
+            "KORENHOF ROBERTO CARLOS", "PACHECO PEDRO JAVIER", "JORGENSEN NANCY NOEMI", 
+            "CATALANO TAMARA ABIGAIL", "IGARATEGUI ALAN", "LUIS SALAVERRI SOL ARIANA", 
+            "ESCOBAR SERENA DAMARIS", "NUÑEZ LAUTARO DAMIAN", "PIÑEYRO JUAN ANDRES JAVIER"
+        ],
+        "Grupo 2 Jeppener": [
+            "ANCHORDOQUY CASTRO RITA MABEL", "PUGLISI DARIO ARIEL", "FALCONE BERNABE", 
+            "ALFONSO MARINA ALEJANDRA", "PACHECO MELISA MAITé", "JULIANI DIEGO HERNAN", 
+            "MARADEO MARIA SOFIA", "REVIL MARIA INES", "OLIVIERI ALEJANDRO NICOLAS"
+        ]
+    };
+
+    const groupNames = Object.keys(defaultRoster);
+    let activeRoster = {}; 
+    let rawResults = {};   
+
+    function cleanString(str) {
+        if (!str) return '';
+        return str.toString()
+            .normalize("NFD").replace(/[\u0300-\u036f]/g, "") // Quitar tildes
+            .replace(/,/g, "") // Quitar comas
+            .trim()
+            .replace(/\s+/g, " ") // Espacios unificados
+            .toUpperCase();
+    }
+
+    for (const [group, members] of Object.entries(defaultRoster)) {
+        members.forEach(member => {
+            activeRoster[cleanString(member)] = group;
+        });
+    }
+
+    // 2. RENDERIZAR INTERFAZ
+    function renderRosterUI() {
+        const container = document.getElementById('roster-container');
+        container.innerHTML = '';
+
+        groupNames.forEach(group => {
+            const groupBox = document.createElement('div');
+            groupBox.className = 'group-box';
+            groupBox.innerHTML = `<div class="group-title">${group}</div>`;
+            
+            const currentMembers = Object.keys(activeRoster).filter(name => activeRoster[name] === group);
+            
+            currentMembers.sort().forEach(name => {
+                const item = document.createElement('div');
+                item.className = 'member-item';
+                item.innerHTML = `<span>${name}</span>`;
+                
+                const select = document.createElement('select');
+                groupNames.forEach(g => {
+                    const option = document.createElement('option');
+                    option.value = g;
+                    option.textContent = g;
+                    if (g === group) option.selected = true;
+                    select.appendChild(option);
+                });
+
+                select.addEventListener('change', (e) => {
+                    activeRoster[name] = e.target.value;
+                    renderRosterUI(); 
+                });
+
+                item.appendChild(select);
+                groupBox.appendChild(item);
+            });
+            container.appendChild(groupBox);
+        });
+    }
+
+    // 3. UTILIDADES DE VALIDACIÓN Y PARSEO
+    function isWeeklyTask(observation) {
+        if (!observation) return false;
+        const obsStr = cleanString(observation);
+        if (obsStr.includes("PRACTICA")) return false;
+        const regex = /TARE.*SEMAN/i; 
+        return regex.test(obsStr);
+    }
+
+    function parseDateString(dateStr) {
+        if (!dateStr) return null;
+        if (dateStr instanceof Date) return dateStr;
+        
+        const str = String(dateStr).trim();
+        // Sombra / Regex para DD/MM/YYYY HH:mm:ss o DD/MM/YYYY HH:mm
+        const parts = str.split(/\s+/);
+        if (parts.length < 2) return null;
+        
+        const dateParts = parts[0].split('/');
+        const timeParts = parts[1].split(':');
+        
+        if (dateParts.length < 3 || timeParts.length < 2) return null;
+
+        const day = parseInt(dateParts[0], 10);
+        const month = parseInt(dateParts[1], 10) - 1;
+        const year = dateParts[2].length === 2 ? 2000 + parseInt(dateParts[2], 10) : parseInt(dateParts[2], 10);
+        
+        const hour = parseInt(timeParts[0], 10);
+        const min = parseInt(timeParts[1], 10);
+        const sec = timeParts[2] ? parseInt(timeParts[2], 10) : 0;
+
+        const d = new Date(year, month, day, hour, min, sec);
+        return isNaN(d.getTime()) ? null : d;
+    }
+
+    function calculateMinutes(startStr, endStr) {
+        const startDate = parseDateString(startStr);
+        const endDate = parseDateString(endStr);
+
+        if (!startDate || !endDate) return 0;
+
+        const diffMs = endDate - startDate;
+        return diffMs > 0 ? (diffMs / (1000 * 60)) : 0;
+    }
+
+    function formatMinutesToText(totalMinutes) {
+        const h = Math.floor(totalMinutes / 60);
+        const m = Math.round(totalMinutes % 60);
+        if (h === 0) return `${m} minutos`;
+        if (m === 0) return `${h}hs`;
+        return `${h}hs con ${m} minutos`;
+    }
+
+    // 4. PROCESAMIENTO DEL EXCEL ESTRUCTURADO Y FLEXIBLE
+    document.getElementById('process-btn').addEventListener('click', () => {
+        const fileInput = document.getElementById('excel-file');
+        const statusMsg = document.getElementById('status-msg');
+        
+        if (!fileInput.files.length) {
+            statusMsg.textContent = "Por favor, selecciona un archivo Excel primero.";
+            return;
+        }
+
+        statusMsg.textContent = "Procesando el archivo...";
+        statusMsg.style.color = "var(--gris-medio)";
+        
+        const file = fileInput.files[0];
+        const reader = new FileReader();
+
+        reader.onload = function(e) {
+            try {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, { type: 'array' });
+                const firstSheetName = workbook.SheetNames[0];
+                const worksheet = workbook.Sheets[firstSheetName];
+                
+                const jsonData = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+
+                let hoursAccumulator = {};
+                let processedRowsCount = 0;
+
+                jsonData.forEach(row => {
+                    const keys = Object.keys(row);
+                    
+                    // Detectar dinámicamente nombres de columnas
+                    const keyApellido = keys.find(k => cleanString(k).includes('APELLIDO'));
+                    const keyNombre = keys.find(k => cleanString(k).includes('NOMBRE') && !cleanString(k).includes('APELLIDO'));
+                    const keyLlegada = keys.find(k => cleanString(k).includes('LLEGADA') || cleanString(k).includes('ENTRADA') || cleanString(k).includes('INICIO'));
+                    const keySalida = keys.find(k => cleanString(k).includes('SALIDA') || cleanString(k).includes('FIN'));
+                    const keyObs = keys.find(k => cleanString(k).includes('OBSERVAC'));
+
+                    let fullName = "";
+                    let minutesWorked = 0;
+                    let obsValue = keyObs ? row[keyObs] : "";
+
+                    // A. Estructura con Apellido y Nombre en columnas separadas
+                    if (keyApellido && keyNombre) {
+                        fullName = cleanString(`${row[keyApellido]} ${row[keyNombre]}`);
+                    } 
+                    // B. Si viniera en una sola columna 'Nombre'
+                    else if (keyNombre) {
+                        fullName = cleanString(row[keyNombre]);
+                    }
+
+                    // Verificar Tareas de Semana
+                    if (isWeeklyTask(obsValue)) {
+                        // Caso 1: Columnas de llegada y salida separadas
+                        if (keyLlegada && keySalida && row[keyLlegada] && row[keySalida]) {
+                            minutesWorked = calculateMinutes(row[keyLlegada], row[keySalida]);
+                        } 
+                        // Caso 2: Cadena concatenada en una sola celda
+                        else {
+                            for (let k of keys) {
+                                let valStr = String(row[k]);
+                                let match = valStr.match(/(\d{1,2}\/\d{1,2}\/\d{2,4}\s+\d{1,2}:\d{2}(?::\d{2})?)\s*(\d{1,2}\/\d{1,2}\/\d{2,4}\s+\d{1,2}:\d{2}(?::\d{2})?)/);
+                                if (match) {
+                                    minutesWorked = calculateMinutes(match[1], match[2]);
+                                    break;
+                                }
+                            }
+                        }
+
+                        if (fullName && minutesWorked > 0) {
+                            // Si la persona no está asignada al Roster, la agregamos dinámicamente
+                            if (!activeRoster[fullName]) {
+                                activeRoster[fullName] = "Sin Asignar (Nuevos)";
+                                if (!groupNames.includes("Sin Asignar (Nuevos)")) groupNames.push("Sin Asignar (Nuevos)");
+                            }
+
+                            if (!hoursAccumulator[fullName]) hoursAccumulator[fullName] = 0;
+                            hoursAccumulator[fullName] += minutesWorked;
+                            processedRowsCount++;
+                        }
+                    }
+                });
+
+                rawResults = hoursAccumulator;
+                renderRosterUI();
+                renderDashboard();
+                
+                if (processedRowsCount > 0) {
+                    statusMsg.style.color = "#10b981"; 
+                    statusMsg.textContent = `¡Éxito! Se procesaron ${processedRowsCount} registros válidos de Tareas de Semana.`;
+                } else {
+                    statusMsg.style.color = "var(--rojo-bomberos)";
+                    statusMsg.textContent = "No se encontraron registros coincidentes con 'Tareas de semana'.";
+                }
+
+                setTimeout(() => { statusMsg.textContent = ""; statusMsg.style.color = "var(--rojo-bomberos)"; }, 6000);
+
+            } catch (err) {
+                console.error(err);
+                statusMsg.style.color = "var(--rojo-bomberos)";
+                statusMsg.textContent = "Error interno al leer el archivo. Revisa el formato.";
+            }
+        };
+        reader.readAsArrayBuffer(file);
+    });
+
+    // 5. RENDERIZADO DEL DASHBOARD
+    function renderDashboard() {
+        document.getElementById('dashboard-section').classList.remove('hidden');
+        const container = document.getElementById('dashboard-container');
+        container.innerHTML = '';
+
+        groupNames.forEach(group => {
+            const groupMembers = Object.keys(activeRoster).filter(name => activeRoster[name] === group);
+            const membersWithHours = groupMembers.filter(name => rawResults[name] > 0);
+            
+            if (membersWithHours.length === 0) return; 
+            
+            let totalGroupMinutes = 0;
+            const card = document.createElement('div');
+            card.className = 'result-group';
+            
+            let listHTML = `<ul class="result-list">`;
+            
+            membersWithHours.sort().forEach(name => {
+                const mins = rawResults[name];
+                totalGroupMinutes += mins;
+                listHTML += `<li><span>${name}</span> <span>${formatMinutesToText(mins)}</span></li>`;
+            });
+
+            listHTML += `<li class="total-row"><span>CONTEO TOTAL GRUPAL</span> <span>${formatMinutesToText(totalGroupMinutes)}</span></li></ul>`;
+
+            card.innerHTML = `
+                <div class="result-header">
+                    <span>${group}</span>
+                    <span>${formatMinutesToText(totalGroupMinutes)}</span>
+                </div>
+                ${listHTML}
+            `;
+            container.appendChild(card);
+        });
+    }
+
+    // 6. EXPORTACIÓN A EXCEL
+    document.getElementById('export-btn').addEventListener('click', () => {
+        const wb = XLSX.utils.book_new();
+
+        groupNames.forEach(group => {
+            const groupMembers = Object.keys(activeRoster).filter(name => activeRoster[name] === group);
+            const membersWithHours = groupMembers.filter(name => rawResults[name] > 0);
+            
+            if (membersWithHours.length === 0) return;
+
+            let sheetData = [];
+            let totalGroupMinutes = 0;
+
+            sheetData.push(["BOMBERO", "TIEMPO COMPUTADO", "MINUTOS DECIMALES"]);
+
+            membersWithHours.sort().forEach(name => {
+                const mins = rawResults[name];
+                totalGroupMinutes += mins;
+                sheetData.push([name, formatMinutesToText(mins), mins]);
+            });
+
+            sheetData.push([]);
+            sheetData.push(["TOTAL GRUPAL", formatMinutesToText(totalGroupMinutes), totalGroupMinutes]);
+
+            const ws = XLSX.utils.aoa_to_sheet(sheetData);
+            ws['!cols'] = [{ wch: 40 }, { wch: 25 }, { wch: 20, hidden: true }]; 
+
+            let tabName = group.substring(0, 31).replace(/[\\\/\?\*\[\]]/g, '');
+            XLSX.utils.book_append_sheet(wb, ws, tabName);
+        });
+
+        if (wb.SheetNames.length === 0) {
+            alert("No hay datos calculados para exportar. Asegúrate de procesar un archivo válido primero.");
+            return;
+        }
+
+        XLSX.writeFile(wb, "Reporte_Horas_Grupos.xlsx");
+    });
+
+    renderRosterUI();
+
+</script>
+</body>
+</html>
